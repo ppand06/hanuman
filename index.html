@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hanuman vs Ravan</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body {
+            background-color: #000;
+            color: #fff;
+            font-family: 'Press Start 2P', cursive;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            text-align: center;
+        }
+
+        h1 {
+            color: #FFD700; /* Gold color for title */
+            text-shadow: 2px 2px #FF4500; /* Orange-Red shadow */
+        }
+
+        #gameContainer {
+            border: 4px solid #fff;
+            box-shadow: 0 0 20px #fff, 0 0 30px #FF4500, 0 0 40px #FFD700;
+            background: #0a0a23;
+            position: relative;
+            margin-bottom: 15px;
+        }
+
+        canvas {
+            display: block;
+            background-color: #000010; /* Dark blue space background */
+        }
+        
+        #uiContainer {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 20px;
+            box-sizing: border-box;
+            position: absolute;
+            top: 0;
+            left: 0;
+            font-size: 16px;
+            pointer-events: none; /* Allows clicks to go through to canvas if needed */
+        }
+
+        #messageBox {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff;
+            font-size: 24px;
+            text-align: center;
+            text-shadow: 3px 3px #000;
+            display: none; /* Initially hidden */
+        }
+
+        #objective {
+            color: #FFD700;
+            font-size: 20px;
+            text-shadow: 2px 2px #FF4500;
+            margin-top: 10px;
+        }
+
+        button {
+            font-family: 'Press Start 2P', cursive;
+            font-size: 16px;
+            padding: 10px 20px;
+            background-color: #FF4500;
+            color: #fff;
+            border: 2px solid #fff;
+            border-radius: 5px;
+            cursor: pointer;
+            text-shadow: 1px 1px #000;
+            margin-top: 20px;
+        }
+
+        button:hover {
+            background-color: #FFD700;
+            color: #000;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Hanuman vs Ravan</h1>
+    <div id="gameContainer">
+        <div id="uiContainer">
+            <div id="score">Score: 0</div>
+            <div id="level">Level: 1</div>
+            <div id="lives">Lives: 3</div>
+        </div>
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div id="messageBox">
+            <p id="messageText"></p>
+            <button id="restartButton" style="display:none;">Restart</button>
+        </div>
+    </div>
+    <div id="objective">Save Sita!</div>
+    <p>Move: Left/Right Arrows | Shoot: Spacebar | Pause: P</p>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const livesEl = document.getElementById('lives');
+        const levelEl = document.getElementById('level');
+        const messageBox = document.getElementById('messageBox');
+        const messageText = document.getElementById('messageText');
+        const restartButton = document.getElementById('restartButton');
+
+        // --- Game Configuration ---
+        const PLAYER_WIDTH = 50;
+        const PLAYER_HEIGHT = 60;
+        const PLAYER_SPEED = 8;
+        const PROJECTILE_WIDTH = 8;
+        const PROJECTILE_HEIGHT = 20;
+        const PROJECTILE_SPEED = 10;
+        const ENEMY_WIDTH = 50;
+        const ENEMY_HEIGHT = 50;
+        const ENEMY_GAP = 15;
+        const MAX_LEVELS = 5;
+
+        let player, projectiles, enemies;
+        let score, lives, gameOver, level, isPaused;
+        let enemyDirection = 1;
+        let keys = {};
+
+        // --- Event Listeners ---
+        document.addEventListener('keydown', (e) => keys[e.code] = true);
+        document.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+            if (e.code === 'Space' && !gameOver && !isPaused) {
+                shoot();
+            }
+            // Add pause functionality
+            if (e.code === 'KeyP' && !gameOver) {
+                togglePause();
+            }
+        });
+        restartButton.addEventListener('click', () => init());
+
+        // --- Improved Pixel Art Drawing Functions ---
+
+        /**
+         * Draws a more detailed Hanuman sprite.
+         * @param {number} x - The x-coordinate of the player.
+         * @param {number} y - The y-coordinate of the player.
+         */
+        function drawPlayer(x, y) {
+            // Mace (Gada)
+            ctx.fillStyle = '#C0C0C0'; // Silver handle
+            ctx.fillRect(x - 10, y + 25, 10, 25);
+            ctx.fillStyle = '#FFD700'; // Gold head
+            ctx.fillRect(x - 15, y + 10, 20, 20);
+
+            // Tail
+            ctx.fillStyle = '#D2691E'; // Brown
+            ctx.fillRect(x + 45, y + 30, 10, 20);
+            ctx.fillRect(x + 50, y + 20, 10, 10);
+
+            // Legs
+            ctx.fillStyle = '#FFDAB9'; // Peach
+            ctx.fillRect(x + 15, y + 45, 10, 15);
+            ctx.fillRect(x + 30, y + 45, 10, 15);
+
+            // Body
+            ctx.fillStyle = '#D2691E'; // Brown
+            ctx.fillRect(x + 15, y + 25, 25, 20);
+            
+            // Face
+            ctx.fillStyle = '#FFDAB9'; // Peach
+            ctx.fillRect(x + 10, y + 5, 35, 25);
+            
+            // Eyes
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(x + 18, y + 12, 5, 5);
+            ctx.fillRect(x + 32, y + 12, 5, 5);
+            
+            // Crown
+            ctx.fillStyle = '#FFD700'; // Gold
+            ctx.fillRect(x + 10, y, 35, 5);
+            ctx.fillRect(x + 22, y - 5, 10, 5);
+        }
+
+        /**
+         * Draws a more detailed Ravan sprite.
+         * @param {number} x - The x-coordinate of the enemy.
+         * @param {number} y - The y-coordinate of the enemy.
+         */
+        function drawRavan(x, y) {
+            // Shoulders/Body
+            ctx.fillStyle = '#8B0000'; // Dark Red
+            ctx.fillRect(x, y + 20, ENEMY_WIDTH, ENEMY_HEIGHT - 20);
+            
+            // Main Face
+            ctx.fillStyle = '#2F4F4F'; // Dark Slate Gray
+            ctx.fillRect(x + 10, y + 10, ENEMY_WIDTH - 20, ENEMY_HEIGHT - 20);
+            
+            // Side "Heads" suggestion
+            ctx.fillStyle = '#465959';
+            ctx.fillRect(x, y + 15, 10, 20);
+            ctx.fillRect(x + ENEMY_WIDTH - 10, y + 15, 10, 20);
+            
+            // Crown
+            ctx.fillStyle = '#FFD700'; // Gold
+            ctx.fillRect(x, y, ENEMY_WIDTH, 10);
+            ctx.fillRect(x + 5, y - 5, ENEMY_WIDTH - 10, 5);
+            
+            // Eyes
+            ctx.fillStyle = '#FF0000'; // Red
+            ctx.fillRect(x + 15, y + 20, 5, 5);
+            ctx.fillRect(x + 30, y + 20, 5, 5);
+            
+            // Moustache
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(x + 15, y + 30, 20, 5);
+        }
+        
+        function drawProjectile(x, y) {
+            ctx.fillStyle = '#FF4500'; // OrangeRed
+            ctx.fillRect(x, y, PROJECTILE_WIDTH, PROJECTILE_HEIGHT);
+            ctx.fillStyle = '#FFFF00'; // Yellow core
+            ctx.fillRect(x + 2, y + 5, PROJECTILE_WIDTH - 4, PROJECTILE_HEIGHT - 10);
+        }
+
+
+        // --- Game Initialization ---
+        function init(startLevel = 1) {
+            level = startLevel;
+            player = {
+                x: canvas.width / 2 - PLAYER_WIDTH / 2,
+                y: canvas.height - PLAYER_HEIGHT - 20,
+                width: PLAYER_WIDTH,
+                height: PLAYER_HEIGHT,
+            };
+            projectiles = [];
+            enemies = [];
+            
+            if (level === 1) {
+                score = 0;
+                lives = 3;
+            }
+
+            gameOver = false;
+            isPaused = false;
+            enemyDirection = 1;
+
+            const enemyRows = Math.min(2 + level, 5);
+            const enemyCols = 10;
+
+            for (let row = 0; row < enemyRows; row++) {
+                for (let col = 0; col < enemyCols; col++) {
+                    enemies.push({
+                        x: col * (ENEMY_WIDTH + ENEMY_GAP) + ENEMY_GAP,
+                        y: row * (ENEMY_HEIGHT + ENEMY_GAP) + ENEMY_GAP + 30,
+                        width: ENEMY_WIDTH,
+                        height: ENEMY_HEIGHT,
+                        alive: true,
+                    });
+                }
+            }
+            
+            updateUI();
+            hideMessage();
+            if (!gameLoop.isRunning) {
+               gameLoop();
+            }
+        }
+
+        // --- Game Logic ---
+        function togglePause() {
+            isPaused = !isPaused;
+            if (isPaused) {
+                showMessage("PAUSED");
+            } else {
+                hideMessage();
+            }
+        }
+
+        function shoot() {
+            if (projectiles.length < 5) {
+                projectiles.push({
+                    x: player.x + PLAYER_WIDTH / 2 - PROJECTILE_WIDTH / 2,
+                    y: player.y,
+                    width: PROJECTILE_WIDTH,
+                    height: PROJECTILE_HEIGHT,
+                });
+            }
+        }
+
+        function updatePlayer() {
+            if (keys['ArrowLeft'] && player.x > 0) {
+                player.x -= PLAYER_SPEED;
+            }
+            if (keys['ArrowRight'] && player.x < canvas.width - player.width) {
+                player.x += PLAYER_SPEED;
+            }
+        }
+
+        function updateProjectiles() {
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                p.y -= PROJECTILE_SPEED;
+                if (p.y < 0) {
+                    projectiles.splice(i, 1);
+                }
+            }
+        }
+
+        function updateEnemies() {
+            const enemySpeedX = 1 + level * 0.5;
+            let edgeReached = false;
+            
+            for (const enemy of enemies) {
+                if (enemy.alive) {
+                    enemy.x += enemySpeedX * enemyDirection;
+                    if (enemy.x <= 0 || enemy.x >= canvas.width - enemy.width) {
+                        edgeReached = true;
+                    }
+                }
+            }
+
+            if (edgeReached) {
+                enemyDirection *= -1;
+                for (const enemy of enemies) {
+                    enemy.y += ENEMY_HEIGHT / 2;
+                }
+            }
+        }
+
+        function checkCollisions() {
+            // Projectile vs Enemy
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const p = projectiles[i];
+                    const e = enemies[j];
+
+                    if (e.alive && p.x < e.x + e.width && p.x + p.width > e.x && p.y < e.y + e.height && p.y + p.height > e.y) {
+                        e.alive = false;
+                        projectiles.splice(i, 1);
+                        score += 10 * level;
+                        updateUI();
+                        break; 
+                    }
+                }
+            }
+
+            // Enemy vs Player
+            for (const enemy of enemies) {
+                if (enemy.alive && enemy.x < player.x + player.width && enemy.x + enemy.width > player.x && enemy.y < player.y + player.height && enemy.y + enemy.height > player.y) {
+                    lives--;
+                    updateUI();
+                    if (lives <= 0) {
+                        endGame(false);
+                    } else {
+                        player.x = canvas.width / 2 - PLAYER_WIDTH / 2;
+                        showMessage(`HIT! ${lives} LIVES LEFT!`, 1000);
+                    }
+                    enemy.alive = false; 
+                }
+                
+                if (enemy.alive && enemy.y + enemy.height >= canvas.height) {
+                    endGame(false);
+                    return;
+                }
+            }
+            
+            if (enemies.every(e => !e.alive)) {
+                nextLevel();
+            }
+        }
+        
+        function nextLevel() {
+            gameOver = true; // Pause game loop during transition
+            if (level >= MAX_LEVELS) {
+                endGame(true);
+            } else {
+                // BUG FIX: Show message for the level just completed, *then* increment level
+                showMessage(`LEVEL ${level} CLEARED!`, 2000);
+                level++;
+                setTimeout(() => init(level), 2500);
+            }
+        }
+
+        function updateUI() {
+            scoreEl.textContent = `Score: ${score}`;
+            livesEl.textContent = `Lives: ${lives}`;
+            levelEl.textContent = `Level: ${level}`;
+        }
+
+        function showMessage(text, duration = 0) {
+            messageText.textContent = text;
+            messageBox.style.display = 'block';
+            restartButton.style.display = 'none';
+
+            if (duration > 0) {
+                setTimeout(hideMessage, duration);
+            }
+        }
+
+        function hideMessage() {
+            // Don't hide the message if the game is paused
+            if (!isPaused) {
+                messageBox.style.display = 'none';
+            }
+        }
+
+        function endGame(playerWon) {
+            gameOver = true;
+            if (playerWon) {
+                showMessage(`VICTORY! SITA IS SAVED! \n FINAL SCORE: ${score}`);
+            } else {
+                showMessage(`GAME OVER! \n FINAL SCORE: ${score}`);
+            }
+            restartButton.style.display = 'block';
+        }
+
+        // --- Main Game Loop ---
+        function gameLoop() {
+            gameLoop.isRunning = true;
+            if (gameOver) {
+                gameLoop.isRunning = false;
+                return;
+            }
+
+            // If paused, don't update anything, just keep the loop running
+            if (!isPaused) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                updatePlayer();
+                updateProjectiles();
+                updateEnemies();
+                checkCollisions();
+
+                drawPlayer(player.x, player.y);
+                projectiles.forEach(p => drawProjectile(p.x, p.y));
+                enemies.forEach(e => {
+                    if (e.alive) drawRavan(e.x, e.y);
+                });
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+        gameLoop.isRunning = false;
+
+        // --- Start Game ---
+        showMessage("GET READY!", 2000);
+        setTimeout(init, 2500);
+
+    </script>
+</body>
+</html>
